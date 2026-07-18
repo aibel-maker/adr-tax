@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>ADR Notebook — Income Tax Calculator (AY 2026-27)</title>
+<style>
+  :root{
+    --cream:#f3ecd8; --cream2:#ece2c6; --navy:#1a2740; --navy2:#26375c;
+    --gold:#b3872b; --gold2:#8a6a20; --crimson:#8c2436; --ink:#2a2a26;
+    --line:#c9b98d;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0; font-family:Helvetica,Arial,sans-serif; color:var(--ink);
+    background:var(--cream);
+    background-image:
+      linear-gradient(var(--cream2) 1px, transparent 1px),
+      linear-gradient(90deg, var(--cream2) 1px, transparent 1px);
+    background-size: 26px 26px;
+  }
+  .watermark{
+    position:fixed; top:40%; left:50%; transform:translate(-50%,-50%) rotate(-32deg);
+    font-size:110px; font-weight:bold; color:rgba(140,36,54,0.06);
+    pointer-events:none; z-index:0; letter-spacing:10px; user-select:none;
+  }
+  .wrap{max-width:900px; margin:0 auto; padding:28px 18px 60px; position:relative; z-index:1;}
+  header{
+    border:2px solid var(--navy); border-radius:10px; padding:18px 22px; background:#faf6e8;
+    box-shadow:4px 4px 0 var(--gold2); margin-bottom:22px;
+  }
+  header h1{margin:0 0 4px; color:var(--navy); font-size:24px; letter-spacing:.5px;}
+  header p{margin:0; color:var(--crimson); font-size:13px; font-weight:bold;}
+  .card{
+    background:#faf6e8; border:1.5px solid var(--line); border-radius:10px;
+    padding:18px 20px; margin-bottom:18px; box-shadow:3px 3px 0 rgba(26,39,64,0.08);
+  }
+  .card h2{
+    margin:0 0 12px; font-size:15px; color:#fff; background:var(--navy);
+    display:inline-block; padding:4px 14px; border-radius:6px; letter-spacing:.5px;
+  }
+  label{display:block; font-size:12.5px; font-weight:bold; color:var(--navy2); margin:10px 0 3px;}
+  .hint{font-size:11px; color:#6b6b60; font-weight:normal; display:block; margin-top:1px;}
+  select, input[type=number]{
+    width:100%; padding:8px 10px; border:1.5px solid var(--line); border-radius:6px;
+    font-size:14px; background:#fffdf5; color:var(--ink);
+  }
+  select:focus, input:focus{outline:2px solid var(--gold);}
+  .grid2{display:grid; grid-template-columns:1fr 1fr; gap:0 16px;}
+  .row-chip{display:flex; gap:10px; flex-wrap:wrap; margin-top:6px;}
+  .chip{
+    border:1.5px solid var(--navy); border-radius:20px; padding:6px 14px; cursor:pointer;
+    font-size:12.5px; font-weight:bold; color:var(--navy); background:#fff;
+  }
+  .chip.active{background:var(--navy); color:#fff;}
+  button.compute{
+    width:100%; padding:13px; font-size:15px; font-weight:bold; color:#fff;
+    background:var(--crimson); border:none; border-radius:8px; cursor:pointer; margin-top:6px;
+    letter-spacing:.5px;
+  }
+  button.compute:hover{background:#6e1c2b;}
+  #results{display:none;}
+  table{width:100%; border-collapse:collapse; margin-top:6px; font-size:13.5px;}
+  td, th{padding:6px 8px; border-bottom:1px dashed var(--line); text-align:left;}
+  td:last-child, th:last-child{text-align:right; font-variant-numeric:tabular-nums;}
+  tr.total td{font-weight:bold; border-top:2px solid var(--navy); border-bottom:none;}
+  tr.final td{font-weight:bold; font-size:16px; color:#fff; background:var(--crimson);}
+  tr.final td:first-child{border-radius:6px 0 0 6px;}
+  tr.final td:last-child{border-radius:0 6px 6px 0;}
+  .section-tag{
+    display:inline-block; background:var(--gold); color:#fff; font-size:11px; font-weight:bold;
+    padding:2px 8px; border-radius:4px; margin:12px 0 4px;
+  }
+  .note{font-size:11.5px; color:#6b6b60; margin-top:10px; line-height:1.5; border-top:1px dashed var(--line); padding-top:8px;}
+  .badge-regime{font-size:11px; background:var(--navy); color:#fff; padding:2px 8px; border-radius:10px;}
+  .hidden{display:none !important;}
+  footer{text-align:center; font-size:11px; color:#8a8a7e; margin-top:24px;}
+</style>
+</head>
+<body>
+<div class="watermark">ADR</div>
+<div class="wrap">
+  <header>
+    <h1>Comprehensive Income Tax Calculator</h1>
+    <p>India · Income-tax Act, 1961 · AY 2026-27 (FY 2025-26) · CA Inter (New Scheme) — Jan 2027 syllabus</p>
+  </header>
+
+  <div class="card">
+    <h2>1 · Assessee</h2>
+    <div class="grid2">
+      <div>
+        <label>Type of Assessee
+          <select id="assesseeType" onchange="onAssesseeChange()">
+            <option value="individual">Individual</option>
+            <option value="huf">HUF</option>
+            <option value="firm">Firm / LLP</option>
+            <option value="company">Domestic Company</option>
+          </select>
+        </label>
+      </div>
+      <div id="ageBox">
+        <label>Age Category
+          <select id="ageCat">
+            <option value="below60">Below 60 years</option>
+            <option value="senior">Senior citizen (60–80)</option>
+            <option value="supersenior">Super senior (80+)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+    <div id="regimeBox">
+      <label>Regime
+        <div class="row-chip">
+          <div class="chip active" id="chipNew" onclick="setRegime('new')">New Regime (115BAC) — default</div>
+          <div class="chip" id="chipOld" onclick="setRegime('old')">Old Regime</div>
+        </div>
+      </label>
+    </div>
+    <div id="companyRegimeBox" class="hidden">
+      <label>Company Tax Option
+        <select id="companyOpt">
+          <option value="normal">Normal provisions (25%/30% by turnover)</option>
+          <option value="115baa">Sec 115BAA — 22% (no exemptions)</option>
+          <option value="115bab">Sec 115BAB — 15% (new manufacturing co.)</option>
+        </select>
+      </label>
+      <div id="turnoverBox">
+        <label><input type="checkbox" id="turnoverLow" style="width:auto;display:inline;margin-right:6px;">Turnover/gross receipts in PY 2023-24 ≤ ₹400 crore (→ 25% rate; else 30%)</label>
+      </div>
+    </div>
+  </div>
+
+  <div class="card" id="incomeCard">
+    <h2>2 · Income Details (₹)</h2>
+    <div id="individualIncomeFields">
+      <span class="section-tag">Salary</span>
+      <label>Gross Salary (before standard deduction)<input type="number" id="salary" value="0"></label>
+      <span class="section-tag">House Property</span>
+      <label>Income from House Property (enter negative for loss)
+        <span class="hint">New regime: HP loss cannot be set off against other heads (carried forward only) — this is applied automatically.</span>
+        <input type="number" id="hp" value="0"></label>
+    </div>
+    <span class="section-tag">Business / Profession</span>
+    <label>Net Income from Business/Profession (after all allowable deductions)<input type="number" id="pgbp" value="0"></label>
+    <span class="section-tag">Capital Gains</span>
+    <div class="grid2">
+      <label>STCG u/s 111A (listed equity/units, STT paid) @ 20%<input type="number" id="stcg111a" value="0"></label>
+      <label>LTCG u/s 112A (listed equity/units) @ 12.5% (₹1.25L exempt)<input type="number" id="ltcg112a" value="0"></label>
+    </div>
+    <div class="grid2">
+      <label>Other LTCG (debt/property/unlisted etc.) @ 12.5%<input type="number" id="ltcgother" value="0"></label>
+      <label>Other STCG (taxed at normal slab rate)<input type="number" id="stcgother" value="0"></label>
+    </div>
+    <span class="section-tag">Other Sources</span>
+    <label>Income from Other Sources (interest, dividend, etc.)<input type="number" id="othersrc" value="0"></label>
+  </div>
+
+  <div class="card" id="deductionsCard">
+    <h2>3 · Chapter VI-A Deductions <span class="hint">(available only under Old Regime; individual/HUF)</span></h2>
+    <div class="grid2">
+      <label>80C (LIC, PPF, ELSS, tuition fee etc.) — max 1,50,000<input type="number" id="d80c" value="0"></label>
+      <label>80CCD(1B) — NPS additional — max 50,000<input type="number" id="d80ccd1b" value="0"></label>
+      <label>80D — Medical Insurance premium<input type="number" id="d80d" value="0"></label>
+      <label>80TTA/80TTB — Savings/Senior interest<input type="number" id="d80tta" value="0"></label>
+      <label>80G — Donations (as eligible)<input type="number" id="d80g" value="0"></label>
+      <label>Other Chapter VI-A deductions<input type="number" id="dother" value="0"></label>
+    </div>
+  </div>
+
+  <button class="compute" onclick="computeTax()">Compute Tax Liability</button>
+
+  <div class="card" id="results">
+    <h2>Result</h2>
+    <table id="resultTable"></table>
+    <div class="note" id="assumptions"></div>
+  </div>
+
+  <footer>ADR Notebook · Educational tool for CA Inter (Jan 2027) revision — not a substitute for professional filing advice.</footer>
+</div>
+
+<script>
+let regime = 'new';
+function setRegime(r){
+  regime = r;
+  document.getElementById('chipNew').classList.toggle('active', r==='new');
+  document.getElementById('chipOld').classList.toggle('active', r==='old');
+  document.getElementById('deductionsCard').style.opacity = (r==='old') ? '1' : '0.4';
+  document.getElementById('deductionsCard').style.pointerEvents = (r==='old') ? 'auto' : 'none';
+}
+function onAssesseeChange(){
+  const t = document.getElementById('assesseeType').value;
+  const isIndiv = (t==='individual');
+  const isHuf = (t==='huf');
+  const isFirm = (t==='firm');
+  const isCompany = (t==='company');
+  document.getElementById('ageBox').classList.toggle('hidden', !isIndiv);
+  document.getElementById('regimeBox').classList.toggle('hidden', isFirm || isCompany);
+  document.getElementById('companyRegimeBox').classList.toggle('hidden', !isCompany);
+  document.getElementById('individualIncomeFields').classList.toggle('hidden', isFirm || isCompany);
+  document.getElementById('deductionsCard').classList.toggle('hidden', !(isIndiv || isHuf));
+  document.getElementById('results').style.display = 'none';
+}
+function num(id){ return parseFloat(document.getElementById(id).value) || 0; }
+function round10(x){ return Math.round(x/10)*10; }
+
+function slabTaxNewRegime(income){
+  const b = [[400000,0],[800000,0.05],[1200000,0.10],[1600000,0.15],[2000000,0.20],[2400000,0.25],[Infinity,0.30]];
+  let tax=0, prev=0;
+  for(const [limit, rate] of b){
+    if(income>prev){ tax += (Math.min(income,limit)-prev)*rate; prev=limit; } else break;
+  }
+  return tax;
+}
+function slabTaxOldRegime(income, ageCat){
+  let exempt = 250000;
+  if(ageCat==='senior') exempt = 300000;
+  if(ageCat==='supersenior') exempt = 500000;
+  const bands = [[exempt,0],[500000,0.05],[1000000,0.20],[Infinity,0.30]];
+  let tax=0, prev=0;
+  for(const [limit, rate] of bands){
+    if(income>prev){ tax += (Math.min(income,limit)-prev)*rate; prev=Math.max(limit,prev);} 
+  }
+  return tax;
+}
+
+function computeTax(){
+  const type = document.getElementById('assesseeType').value;
+  const rows = [];
+  let assumptions = [];
+
+  if(type==='firm'){
+    const pgbp = num('pgbp'), other = num('othersrc');
+    const stcg111a=num('stcg111a'), ltcg112a=num('ltcg112a'), ltcgOther=num('ltcgother'), stcgOther=num('stcgother');
+    const ltcg112aTaxable = Math.max(0, ltcg112a - 125000);
+    const normalIncome = pgbp + other + stcgOther;
+    const totalIncome = round10(normalIncome + stcg111a + ltcg112aTaxable + ltcgOther);
+    const specialTax = stcg111a*0.20 + ltcg112aTaxable*0.125 + ltcgOther*0.125;
+    const normalTax = normalIncome*0.30;
+    let tax = normalTax + specialTax;
+    let surchargeRate = totalIncome>10000000 ? 0.12 : 0;
+    let surcharge = tax*surchargeRate;
+    // simple marginal relief at 1cr threshold
+    if(surchargeRate>0){
+      const excess = totalIncome-10000000;
+      const withoutSur = tax;
+      if(withoutSur+surcharge - withoutSur > excess){ surcharge = Math.max(0, excess - 0); surcharge=Math.min(surcharge, tax*surchargeRate); }
+    }
+    const cess = (tax+surcharge)*0.04;
+    const finalTax = round10(tax+surcharge+cess);
+    rows.push(['Business + Other Sources + Other STCG (normal, @30%)', normalIncome.toLocaleString('en-IN')]);
+    rows.push(['STCG u/s 111A @20%', stcg111a.toLocaleString('en-IN')]);
+    rows.push(['LTCG u/s 112A (taxable, after ₹1.25L exemption) @12.5%', ltcg112aTaxable.toLocaleString('en-IN')]);
+    rows.push(['Other LTCG @12.5%', ltcgOther.toLocaleString('en-IN')]);
+    rows.push(['TOTAL INCOME', totalIncome.toLocaleString('en-IN')]);
+    rows.push(['Tax before surcharge/cess', Math.round(tax).toLocaleString('en-IN')]);
+    rows.push(['Surcharge (12% if income > ₹1 crore, marginal relief applied)', Math.round(surcharge).toLocaleString('en-IN')]);
+    rows.push(['Health & Education Cess @4%', Math.round(cess).toLocaleString('en-IN')]);
+    rows.push(['__final__TOTAL TAX LIABILITY', finalTax.toLocaleString('en-IN')]);
+    assumptions.push('Firm/LLP: flat 30% on total income. Partner remuneration/interest u/s 40(b) assumed already deducted while arriving at business income entered above.');
+    renderResults(rows, assumptions);
+    return;
+  }
+
+  if(type==='company'){
+    const pgbp=num('pgbp'), other=num('othersrc');
+    const stcg111a=num('stcg111a'), ltcg112a=num('ltcg112a'), ltcgOther=num('ltcgother'), stcgOther=num('stcgother');
+    const ltcg112aTaxable = Math.max(0, ltcg112a-125000);
+    const normalIncome = pgbp+other+stcgOther;
+    const totalIncome = round10(normalIncome+stcg111a+ltcg112aTaxable+ltcgOther);
+    const opt = document.getElementById('companyOpt').value;
+    let rate;
+    if(opt==='115baa') rate=0.22;
+    else if(opt==='115bab') rate=0.15;
+    else rate = document.getElementById('turnoverLow').checked ? 0.25 : 0.30;
+
+    const specialTax = stcg111a*0.20 + ltcg112aTaxable*0.125 + ltcgOther*0.125;
+    const normalTax = normalIncome*rate;
+    let tax = normalTax + specialTax;
+
+    let surchargeRate;
+    if(opt==='115baa' || opt==='115bab'){
+      surchargeRate = 0.10; // flat, regardless of income level
+    } else {
+      surchargeRate = totalIncome>100000000 ? 0.12 : (totalIncome>10000000 ? 0.07 : 0);
+    }
+    let surcharge = tax*surchargeRate;
+    const cess = (tax+surcharge)*0.04;
+    const finalTax = round10(tax+surcharge+cess);
+
+    rows.push(['Business + Other Sources + Other STCG (@ '+(rate*100)+'%)', normalIncome.toLocaleString('en-IN')]);
+    rows.push(['STCG u/s 111A @20%', stcg111a.toLocaleString('en-IN')]);
+    rows.push(['LTCG u/s 112A (taxable) @12.5%', ltcg112aTaxable.toLocaleString('en-IN')]);
+    rows.push(['Other LTCG @12.5%', ltcgOther.toLocaleString('en-IN')]);
+    rows.push(['TOTAL INCOME', totalIncome.toLocaleString('en-IN')]);
+    rows.push(['Tax before surcharge/cess', Math.round(tax).toLocaleString('en-IN')]);
+    rows.push(['Surcharge ('+(surchargeRate*100).toFixed(0)+'%)', Math.round(surcharge).toLocaleString('en-IN')]);
+    rows.push(['Health & Education Cess @4%', Math.round(cess).toLocaleString('en-IN')]);
+    rows.push(['__final__TOTAL TAX LIABILITY', finalTax.toLocaleString('en-IN')]);
+    assumptions.push('115BAA/115BAB: surcharge flat 10% at every income level (no slab graduation), no MAT applicable, no exemptions/deductions available under these options.');
+    assumptions.push('Normal provisions: surcharge nil ≤ ₹1cr, 7% between ₹1cr–₹10cr, 12% above ₹10cr; marginal relief not modeled here — apply manually near thresholds.');
+    renderResults(rows, assumptions);
+    return;
+  }
+
+  // Individual / HUF
+  const ageCat = type==='individual' ? document.getElementById('ageCat').value : 'below60';
+  const salary = num('salary');
+  const stdDeduction = regime==='new' ? 75000 : 50000;
+  const salaryIncome = Math.max(0, salary - Math.min(stdDeduction, salary));
+  let hp = num('hp');
+  if(hp<0){
+    hp = Math.max(hp, -200000); // cap loss at 2L
+    if(regime==='new'){ assumptions.push('New regime: House-property loss of ₹'+Math.abs(hp).toLocaleString('en-IN')+' cannot be set off against other heads this year (only carried forward) — treated as ₹0 here.'); hp = 0; }
+  }
+  const pgbp = num('pgbp');
+  const stcg111a = num('stcg111a');
+  const ltcg112a = num('ltcg112a');
+  const ltcg112aTaxable = Math.max(0, ltcg112a - 125000);
+  const ltcgOther = num('ltcgother');
+  const stcgOther = num('stcgother');
+  const other = num('othersrc');
+
+  const normalIncome = salaryIncome + hp + pgbp + stcgOther + other;
+
+  let deductions = 0;
+  if(regime==='old'){
+    const c80c = Math.min(num('d80c'), 150000);
+    const c1b = Math.min(num('d80ccd1b'), 50000);
+    deductions = c80c + c1b + num('d80d') + num('d80tta') + num('d80g') + num('dother');
+  } else {
+    assumptions.push('Chapter VI-A deductions not allowed under New Regime (115BAC) and hence ignored.');
+  }
+  const normalIncomeAfterDed = Math.max(0, normalIncome - deductions);
+  const totalIncome = round10(normalIncomeAfterDed + stcg111a + ltcg112aTaxable + ltcgOther);
+
+  const specialTax = stcg111a*0.20 + ltcg112aTaxable*0.125 + ltcgOther*0.125;
+  const normalTax = regime==='new' ? slabTaxNewRegime(normalIncomeAfterDed) : slabTaxOldRegime(normalIncomeAfterDed, ageCat);
+
+  // Rebate u/s 87A — only against tax on normal-slab income, not special-rate income
+  let rebate = 0;
+  if(regime==='new'){
+    if(totalIncome<=1200000) rebate = Math.min(normalTax, 60000);
+  } else {
+    if(totalIncome<=500000) rebate = Math.min(normalTax, 12500);
+  }
+  const taxAfterRebate = Math.max(0, normalTax - rebate) + specialTax;
+
+  // Surcharge
+  let normalSurchargeRate;
+  if(totalIncome>50000000) normalSurchargeRate = (regime==='new') ? 0.25 : 0.37;
+  else if(totalIncome>20000000) normalSurchargeRate = 0.25;
+  else if(totalIncome>10000000) normalSurchargeRate = 0.15;
+  else if(totalIncome>5000000) normalSurchargeRate = 0.10;
+  else normalSurchargeRate = 0;
+  const specialSurchargeRate = Math.min(normalSurchargeRate, 0.15); // capped for 111A/112A/dividend
+
+  const surchargeOnNormal = Math.max(0, normalTax - rebate) * normalSurchargeRate;
+  const surchargeOnSpecial = specialTax * specialSurchargeRate;
+  const surcharge = surchargeOnNormal + surchargeOnSpecial;
+
+  const cess = (taxAfterRebate + surcharge) * 0.04;
+  const finalTax = round10(taxAfterRebate + surcharge + cess);
+
+  rows.push(['Salary income (after std. deduction ₹'+stdDeduction.toLocaleString('en-IN')+')', salaryIncome.toLocaleString('en-IN')]);
+  rows.push(['Income from House Property', hp.toLocaleString('en-IN')]);
+  rows.push(['Business/Profession income', pgbp.toLocaleString('en-IN')]);
+  rows.push(['Other STCG (slab rate)', stcgOther.toLocaleString('en-IN')]);
+  rows.push(['Income from Other Sources', other.toLocaleString('en-IN')]);
+  rows.push(['Gross Total (normal-rate heads)', normalIncome.toLocaleString('en-IN')]);
+  rows.push(['Less: Chapter VI-A deductions', deductions.toLocaleString('en-IN')]);
+  rows.push(['Net normal-slab income', normalIncomeAfterDed.toLocaleString('en-IN')]);
+  rows.push(['STCG u/s 111A @20%', stcg111a.toLocaleString('en-IN')]);
+  rows.push(['LTCG u/s 112A (taxable after ₹1.25L exemption) @12.5%', ltcg112aTaxable.toLocaleString('en-IN')]);
+  rows.push(['Other LTCG @12.5%', ltcgOther.toLocaleString('en-IN')]);
+  rows.push(['TOTAL INCOME', totalIncome.toLocaleString('en-IN')]);
+  rows.push(['Tax on normal-slab income', Math.round(normalTax).toLocaleString('en-IN')]);
+  rows.push(['Less: Rebate u/s 87A', Math.round(rebate).toLocaleString('en-IN')]);
+  rows.push(['Tax on special-rate income (111A/112A/LTCG)', Math.round(specialTax).toLocaleString('en-IN')]);
+  rows.push(['Surcharge', Math.round(surcharge).toLocaleString('en-IN')]);
+  rows.push(['Health & Education Cess @4%', Math.round(cess).toLocaleString('en-IN')]);
+  rows.push(['__final__TOTAL TAX LIABILITY', finalTax.toLocaleString('en-IN')]);
+
+  assumptions.push('Surcharge on tax relating to STCG(111A)/LTCG(112A)/other LTCG/dividend is capped at 15%, per current provisions, regardless of the general surcharge slab.');
+  assumptions.push('New regime has no 37% surcharge slab — capped at 25% even above ₹5 crore.');
+  assumptions.push('Marginal relief is applied only via the special-income surcharge cap above; full marginal-relief working near surcharge thresholds should be shown separately in an exam answer.');
+  renderResults(rows, assumptions);
+}
+
+function renderResults(rows, assumptions){
+  const table = document.getElementById('resultTable');
+  table.innerHTML = '';
+  rows.forEach(([label, val])=>{
+    const tr = document.createElement('tr');
+    if(label.startsWith('__final__')){
+      tr.className='final';
+      label = label.replace('__final__','');
+    } else if(label.startsWith('TOTAL') || label==='Net normal-slab income'){
+      tr.className='total';
+    }
+    const td1=document.createElement('td'); td1.textContent=label;
+    const td2=document.createElement('td'); td2.textContent='₹ '+val;
+    tr.appendChild(td1); tr.appendChild(td2);
+    table.appendChild(tr);
+  });
+  document.getElementById('assumptions').innerHTML = '<strong>Notes:</strong> ' + assumptions.map(a=>'• '+a).join('<br>');
+  document.getElementById('results').style.display='block';
+  document.getElementById('results').scrollIntoView({behavior:'smooth'});
+}
+
+onAssesseeChange();
+</script>
+</body>
+</html>
